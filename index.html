@@ -74,7 +74,7 @@ footer{background:#092817;color:#d6e7d9;padding:50px 0 22px}.footer-grid{display
 <article class="card"><div class="card-icon">🦋</div><h3>Biodiversity Watch</h3><p>Local nature learning, habitat awareness and community participation in conservation.</p></article>
 </div></div></section>
 <section id="research"><div class="container research-grid"><div><div class="section-kicker">Knowledge & research</div><h2 class="section-title">Science-informed environmental action.</h2><p class="lead">UGEF aims to encourage evidence-based understanding of environmental challenges and share useful knowledge with communities and institutions.</p></div><div class="research-panel"><h3>Areas for future collaboration</h3><ul><li>Environmental quality awareness and community monitoring</li><li>Water, soil and waste management studies</li><li>Resource recovery and circular-economy approaches</li><li>Climate resilience and sustainable livelihoods</li><li>Student projects, workshops and knowledge publications</li></ul><p class="form-note">Research activities and collaborations will be undertaken subject to resources, approvals and appropriate institutional partnerships.</p></div></div></section>
-<section id="gallery" class="pillars"><div class="container"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;"><div><div class="section-kicker">Gallery</div><h2 class="section-title" style="margin-bottom:0">Activity Photos</h2></div><div style="display:flex;align-items:center;gap:10px;"><input type="file" id="galleryUpload" accept="image/*" multiple style="display:none"><button type="button" class="btn" id="uploadPhotoBtn" style="display:none;cursor:pointer">+ Upload Photos</button><button type="button" id="galleryAdminBtn" style="background:none;border:0;color:#718276;font-size:12px;font-weight:600;cursor:pointer;padding:6px 8px;">🔒 Admin</button></div></div><div id="galleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:28px;"></div></div></section>
+<section id="gallery" class="pillars"><div class="container"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;"><div><div class="section-kicker">Gallery</div><h2 class="section-title" style="margin-bottom:0">Activity Photos</h2></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><input type="file" id="galleryUpload" accept="image/*" multiple style="display:none"><button type="button" class="btn" id="uploadPhotoBtn" style="display:none;cursor:pointer">+ Upload Photos</button><button type="button" id="changePassBtn" style="display:none;background:#e2ede3;color:var(--green);border:0;border-radius:999px;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer;">🔑 Change Password</button><button type="button" id="galleryAdminBtn" style="background:none;border:0;color:#718276;font-size:12px;font-weight:600;cursor:pointer;padding:6px 8px;">🔒 Admin</button></div></div><div id="galleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:28px;"></div></div></section>
 <section id="works"><div class="container"><div class="section-kicker">Our works</div><h2 class="section-title">Activities & community projects.</h2><p class="lead">A showcase of UGEF's ongoing and upcoming field work, awareness campaigns and partnerships.</p><div class="cards">
 <article class="card"><div class="card-icon">🌳</div><h3>Green Village Initiatives</h3><p>Community cleanliness, native tree planting and local biodiversity awareness.</p></article>
 <article class="card"><div class="card-icon">♻️</div><h3>Waste Segregation Campaigns</h3><p>Promoting plastic reduction, composting and responsible e-waste disposal.</p></article>
@@ -193,16 +193,17 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Activity Photos Gallery (Admin-Only Upload & Remove)
+// Activity Photos Gallery (Admin-Only Upload & Remove with Custom Password)
 (function() {
   const STORAGE_KEY = 'ugef_gallery_photos';
   const ADMIN_SESSION_KEY = 'ugef_admin_unlocked';
-  const ADMIN_PASSCODE = 'ugef2026'; // Change this password anytime
+  const ADMIN_PASS_KEY = 'ugef_gallery_admin_pass';
   const grid = document.getElementById('galleryGrid');
   const uploadInput = document.getElementById('galleryUpload');
   const uploadBtn = document.getElementById('uploadPhotoBtn');
+  const changePassBtn = document.getElementById('changePassBtn');
   const adminBtn = document.getElementById('galleryAdminBtn');
-  if (!grid || !uploadInput || !uploadBtn || !adminBtn) return;
+  if (!grid || !uploadInput || !uploadBtn || !changePassBtn || !adminBtn) return;
 
   let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
   let photos = [];
@@ -210,12 +211,21 @@ function escapeHtml(str) {
     photos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
   } catch { photos = []; }
 
+  function getSavedPassword() {
+    try { return localStorage.getItem(ADMIN_PASS_KEY) || ''; } catch { return ''; }
+  }
+
+  function setSavedPassword(pass) {
+    try { localStorage.setItem(ADMIN_PASS_KEY, pass); } catch {}
+  }
+
   function savePhotos() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(photos)); } catch {}
   }
 
   function updateAdminUI() {
     uploadBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    changePassBtn.style.display = isAdmin ? 'inline-flex' : 'none';
     adminBtn.textContent = isAdmin ? '🔓 Lock' : '🔒 Admin';
   }
 
@@ -257,15 +267,50 @@ function escapeHtml(str) {
       renderGallery();
       return;
     }
-    const entered = prompt('Enter admin password to manage gallery photos:');
+    const savedPass = getSavedPassword();
+    if (!savedPass) {
+      const newPass = prompt('First-time setup: Create your own admin password for the Gallery:');
+      if (!newPass || !newPass.trim()) return;
+      const confirmPass = prompt('Confirm your new admin password:');
+      if (newPass !== confirmPass) {
+        alert('Passwords did not match. Please try again.');
+        return;
+      }
+      setSavedPassword(newPass);
+      isAdmin = true;
+      sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+      alert('Admin password saved! Gallery is now unlocked.');
+      renderGallery();
+      return;
+    }
+    const entered = prompt('Enter your admin password to manage gallery photos:');
     if (entered === null) return;
-    if (entered === ADMIN_PASSCODE) {
+    if (entered === savedPass) {
       isAdmin = true;
       sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
       renderGallery();
     } else {
       alert('Incorrect password.');
     }
+  });
+
+  changePassBtn.addEventListener('click', () => {
+    if (!isAdmin) return;
+    const current = prompt('Enter your current admin password:');
+    if (current === null) return;
+    if (current !== getSavedPassword()) {
+      alert('Incorrect current password.');
+      return;
+    }
+    const next = prompt('Enter your new admin password:');
+    if (!next || !next.trim()) return;
+    const confirmNext = prompt('Confirm your new admin password:');
+    if (next !== confirmNext) {
+      alert('Passwords did not match.');
+      return;
+    }
+    setSavedPassword(next);
+    alert('Password updated successfully!');
   });
 
   uploadBtn.addEventListener('click', () => {
