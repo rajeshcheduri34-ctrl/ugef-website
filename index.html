@@ -87,7 +87,7 @@ footer{background:#092817;color:#d6e7d9;padding:50px 0 22px}.footer-grid{display
 <label>Subject<input name="subject" placeholder="Volunteer / Partnership / General enquiry"></label>
 <label>Message<textarea name="message" required placeholder="How would you like to connect with UGEF?"></textarea></label>
 <button class="btn" id="submitBtn" type="submit">Submit Message ↗</button>
-<div class="form-note" id="formNote">All messages are stored securely in our database. View submissions in the <a href="admin.html" style="text-decoration:underline;color:var(--green);font-weight:600;">Admin Dashboard</a>.</div>
+<div class="form-note" id="formNote">All messages are sent directly to our official email (<a href="mailto:ugefindia@gmail.com" style="text-decoration:underline;color:var(--green);font-weight:600;">ugefindia@gmail.com</a>).</div>
 </form>
 </div></section>
 </main>
@@ -120,30 +120,47 @@ if (contactForm) {
 
     try {
       btn.disabled = true;
-      btn.textContent = 'Submitting...';
+      btn.textContent = 'Sending...';
       if (alertBox) {
         alertBox.style.display = 'none';
       }
 
-      const res = await fetch('/api/contact', {
+      // Send directly to official email (ugefindia@gmail.com) via FormSubmit
+      const res = await fetch('https://formsubmit.co/ajax/ugefindia@gmail.com', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          name: data.name,
+          email: data.email,
+          _subject: data.subject || 'New website enquiry for UGEF',
+          message: data.message,
+          _template: 'table'
+        })
       });
 
       const result = await res.json();
 
-      if (res.ok && result.success) {
+      // Also save a copy to the local/backend database if available (non-blocking)
+      fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      }).catch(() => {});
+
+      if (res.ok && (result.success === 'true' || result.success === true)) {
         if (alertBox) {
           alertBox.style.display = 'block';
           alertBox.style.background = '#dcfce7';
           alertBox.style.color = '#14532d';
           alertBox.style.border = '1px solid #86efac';
-          alertBox.innerHTML = `✓ <strong>Thank you, ${escapeHtml(data.name)}!</strong> Your message has been saved. View it in the <a href="admin.html" style="text-decoration:underline;color:#14532d;font-weight:700;">Admin Dashboard</a>.`;
+          alertBox.innerHTML = `✓ <strong>Thank you, ${escapeHtml(data.name)}!</strong> Your message has been sent to <strong>ugefindia@gmail.com</strong>.`;
         }
         contactForm.reset();
       } else {
-        throw new Error(result.error || 'Failed to submit form');
+        throw new Error(result.message || 'Failed to send message. Please try again.');
       }
     } catch (err) {
       if (alertBox) {
