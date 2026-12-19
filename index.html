@@ -208,7 +208,8 @@ function escapeHtml(str) {
   let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
   let photos = [];
   try {
-    photos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    photos = local.map((item, i) => typeof item === 'string' ? { id: null, src: item, _idx: i } : item);
   } catch { photos = []; }
 
   function getSavedPassword() {
@@ -219,8 +220,42 @@ function escapeHtml(str) {
     try { localStorage.setItem(ADMIN_PASS_KEY, pass); } catch {}
   }
 
-  function savePhotos() {
+  function saveLocalPhotos() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(photos)); } catch {}
+  }
+
+  async function loadServerPhotos() {
+    try {
+      const res = await fetch('/api/gallery');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+        photos = json.data;
+        saveLocalPhotos();
+        renderGallery();
+      }
+    } catch {}
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1000;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.onerror = () => resolve(reader.result);
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function updateAdminUI() {
@@ -243,18 +278,24 @@ function escapeHtml(str) {
       }
       return;
     }
-    grid.innerHTML = photos.map((src, idx) =>
-      `<div style="position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;border:1px solid #e3ece4;background:#fff;box-shadow:0 8px 25px #163b1c08;">
+    grid.innerHTML = photos.map((item, idx) => {
+      const src = typeof item === 'string' ? item : item.src;
+      return `<div style="position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;border:1px solid #e3ece4;background:#fff;box-shadow:0 8px 25px #163b1c08;">
         <img src="${src}" alt="UGEF Activity Photo ${idx + 1}" style="width:100%;height:100%;object-fit:cover;display:block;">
         ${isAdmin ? `<button type="button" data-idx="${idx}" aria-label="Remove photo" style="position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,0.65);color:#fff;font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center;">×</button>` : ''}
-      </div>`
-    ).join('');
+      </div>`;
+    }).join('');
     if (isAdmin) {
       grid.querySelectorAll('button[data-idx]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          photos.splice(Number(btn.dataset.idx), 1);
-          savePhotos();
+        btn.addEventListener('click', async () => {
+          const idx = Number(btn.dataset.idx);
+          const item = photos[idx];
+          photos.splice(idx, 1);
+          saveLocalPhotos();
           renderGallery();
+          if (item && item.id) {
+            fetch(`/api/gallery?id=${item.id}`, { method: 'DELETE' }).catch(() => {});
+          }
         });
       });
     }
@@ -318,28 +359,37 @@ function escapeHtml(str) {
     uploadInput.click();
   });
 
-  uploadInput.addEventListener('change', (e) => {
+  uploadInput.addEventListener('change', async (e) => {
     if (!isAdmin) return;
-    const files = Array.from(e.target.files || []);
+    const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'));
     if (!files.length) return;
-    let remaining = files.length;
-    files.forEach(file => {
-      if (!file.type.startsWith('image/')) { remaining--; return; }
-      const reader = new FileReader();
-      reader.onload = () => {
-        photos.push(reader.result);
-        remaining--;
-        if (remaining <= 0) {
-          savePhotos();
-          renderGallery();
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = 'Uploading...';
+    for (const file of files) {
+      const src = await compressImage(file);
+      let savedItem = { id: null, src };
+      try {
+        const res = await fetch('/api/gallery', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ src })
+        });
+        const json = await res.json();
+        if (res.ok && json.success && json.data) {
+          savedItem = json.data;
         }
-      };
-      reader.readAsDataURL(file);
-    });
+      } catch {}
+      photos.unshift(savedItem);
+    }
+    saveLocalPhotos();
+    renderGallery();
+    uploadBtn.disabled = false;
+    uploadBtn.textContent = '+ Upload Photos';
     uploadInput.value = '';
   });
 
   renderGallery();
+  loadServerPhotos();
 })();
 </script>
 </body></html>
